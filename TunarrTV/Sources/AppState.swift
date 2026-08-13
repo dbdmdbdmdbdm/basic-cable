@@ -1187,7 +1187,7 @@ final class AppState: ObservableObject {
         // last-channel resume) but only their family's primary shows in
         // the guide and the zap order.
         self.allChannels = channels
-        self.channels = Self.visibleChannels(channels)
+        self.channels = Channel.collapsingVariants(channels)
         self.guide = guide
         self.guideFetchedThrough = to
         self.loadError = nil
@@ -1507,21 +1507,16 @@ final class AppState: ObservableObject {
 
     /// The full channel list including hidden variant members. `channels`
     /// (what the guide and zapping use) carries only one entry per family.
+    /// The family key and collapse rule live on `Channel` (Models.swift)
+    /// so the Top Shelf extension shares them.
     private(set) var allChannels: [Channel] = []
-
-    /// The family key for a channel, or nil when it isn't part of one.
-    static func variantKey(_ channel: Channel) -> String? {
-        let group = (channel.groupTitle ?? "").trimmingCharacters(in: .whitespaces).lowercased()
-        guard !group.isEmpty, group != "tunarr" else { return nil }
-        return group
-    }
 
     /// All members of the tuned channel's family (sorted by number), or
     /// nil when the channel isn't in one / the family has a single member.
     func variantFamily(of channel: Channel) -> [Channel]? {
-        guard let key = Self.variantKey(channel) else { return nil }
+        guard let key = channel.variantKey else { return nil }
         let members = allChannels
-            .filter { Self.variantKey($0) == key }
+            .filter { $0.variantKey == key }
             .sorted { $0.number < $1.number }
         return members.count > 1 ? members : nil
     }
@@ -1590,19 +1585,6 @@ final class AppState: ObservableObject {
         lastZapAt = Date()   // mashing left/right debounces like zapping
         let next = family[((index + delta) % family.count + family.count) % family.count]
         tune(next)
-    }
-
-    /// Collapses variant families to their primary member for the guide.
-    static func visibleChannels(_ channels: [Channel]) -> [Channel] {
-        var seenFamilies = Set<String>()
-        var counts: [String: Int] = [:]
-        for channel in channels {
-            if let key = variantKey(channel) { counts[key, default: 0] += 1 }
-        }
-        return channels.sorted { $0.number < $1.number }.filter { channel in
-            guard let key = variantKey(channel), counts[key, default: 0] > 1 else { return true }
-            return seenFamilies.insert(key).inserted
-        }
     }
 
     // MARK: - Tuning

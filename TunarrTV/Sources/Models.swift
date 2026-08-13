@@ -114,6 +114,30 @@ struct Channel: Identifiable, Decodable, Hashable {
         }
         return name.trimmingCharacters(in: .whitespaces)
     }
+
+    /// The mix-family key for a channel (its non-default groupTitle), or
+    /// nil when it isn't part of one. Lives here — compiled into both the
+    /// app and the Top Shelf extension — so the guide and Top Shelf can
+    /// never disagree about which channels are visible.
+    var variantKey: String? {
+        let group = (groupTitle ?? "").trimmingCharacters(in: .whitespaces).lowercased()
+        guard !group.isEmpty, group != "tunarr" else { return nil }
+        return group
+    }
+
+    /// Collapses variant families to their primary (lowest-numbered)
+    /// member: one guide row per family, everything in channel order.
+    static func collapsingVariants(_ channels: [Channel]) -> [Channel] {
+        var counts: [String: Int] = [:]
+        for channel in channels {
+            if let key = channel.variantKey { counts[key, default: 0] += 1 }
+        }
+        var seenFamilies = Set<String>()
+        return channels.sorted { $0.number < $1.number }.filter { channel in
+            guard let key = channel.variantKey, counts[key, default: 0] > 1 else { return true }
+            return seenFamilies.insert(key).inserted
+        }
+    }
 }
 
 struct GuideEntry: Identifiable, Hashable {

@@ -27,18 +27,9 @@ final class ContentProvider: TVTopShelfContentProvider {
             to: now.addingTimeInterval(3 * 3600)
         )) ?? [:]
 
-        // Collapse mix families to their primary (same rule as the app's
-        // guide): a non-default groupTitle shared by several channels shows
-        // one row, the lowest number.
-        var familyCounts: [String: Int] = [:]
-        for channel in all {
-            if let key = familyKey(channel) { familyCounts[key, default: 0] += 1 }
-        }
-        var seenFamilies = Set<String>()
-        let visible = all.sorted { $0.number < $1.number }.filter { channel in
-            guard let key = familyKey(channel), familyCounts[key, default: 0] > 1 else { return true }
-            return seenFamilies.insert(key).inserted
-        }
+        // Collapse mix families to their primary — the shared rule the
+        // app's guide uses, straight from Channel so it can't drift.
+        let visible = Channel.collapsingVariants(all)
 
         // Favorites lead, both groups in channel order.
         let ordered = visible.filter { favoriteIds.contains($0.id) }
@@ -67,11 +58,5 @@ final class ContentProvider: TVTopShelfContentProvider {
         let section = TVTopShelfItemCollection(items: items)
         section.title = "ON NOW"
         return TVTopShelfSectionedContent(sections: [section])
-    }
-
-    private func familyKey(_ channel: Channel) -> String? {
-        let group = (channel.groupTitle ?? "").trimmingCharacters(in: .whitespaces).lowercased()
-        guard !group.isEmpty, group != "tunarr" else { return nil }
-        return group
     }
 }
