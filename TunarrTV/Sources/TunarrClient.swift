@@ -56,6 +56,17 @@ struct TunarrClient {
         baseURL.appendingPathComponent("stream/channels/\(channel.id).m3u8")
     }
 
+    /// 16:9 backdrop for a program (Tunarr redirects to the signed Plex
+    /// URL). Used by the Top Shelf carousel.
+    func bannerURL(programId: String) -> URL {
+        baseURL.appendingPathComponent("api/programs/\(programId)/artwork/banner")
+    }
+
+    /// Poster/thumbnail, proxied by Tunarr. Fallback when no banner exists.
+    func thumbURL(programId: String) -> URL {
+        baseURL.appendingPathComponent("api/programs/\(programId)/thumb")
+    }
+
     func fetchVersion() async throws -> String {
         struct VersionResponse: Decodable { let tunarr: String }
         let url = baseURL.appendingPathComponent("api/version")

@@ -9,7 +9,7 @@ settings:
     SWIFT_VERSION: "5.9"
     TARGETED_DEVICE_FAMILY: "3"
     MARKETING_VERSION: "1.0"
-    CURRENT_PROJECT_VERSION: "41"
+    CURRENT_PROJECT_VERSION: "47"
     DEVELOPMENT_TEAM: 3CX5SB49L7
     ENABLE_USER_SCRIPT_SANDBOXING: "NO"
 targets:
@@ -36,6 +36,11 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false
+        AppIdentifierPrefix: $(AppIdentifierPrefix)
+        CFBundleURLTypes:
+          - CFBundleURLName: com.dbdm.tunarrtv
+            CFBundleURLSchemes:
+              - basiccable
         UIUserInterfaceStyle: Dark
         AppIdentifierPrefix: $(AppIdentifierPrefix)
         CFBundleURLTypes:
@@ -82,6 +87,7 @@ targets:
       - TunarrTV/Sources/TunarrClient.swift
       - TunarrTV/Sources/Models.swift
       - TunarrTV/Sources/AppGroup.swift
+      - TunarrTV/Sources/OnNow.swift
     entitlements:
       path: TunarrTV/TunarrTVTopShelf.entitlements
       properties:
@@ -114,6 +120,10 @@ targets:
       path: TunarrTV/TunarrTViOS.entitlements
       properties:
         com.apple.developer.ubiquity-kvstore-identifier: $(TeamIdentifierPrefix)$(CFBundleIdentifier)
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)com.dbdm.tunarrtv.shared
+    dependencies:
+      - target: TunarrTVWidget
     info:
       path: TunarrTV/Info-iOS.plist
       properties:
@@ -153,3 +163,38 @@ targets:
           PLIST="$TARGET_BUILD_DIR/$INFOPLIST_PATH"
           /usr/libexec/PlistBuddy -c "Add :GitCommit string $COMMIT" "$PLIST" 2>/dev/null || \
             /usr/libexec/PlistBuddy -c "Set :GitCommit $COMMIT" "$PLIST"
+  TunarrTVWidget:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - TunarrTV/Widget
+      - TunarrTV/Sources/TunarrClient.swift
+      - TunarrTV/Sources/Models.swift
+      - TunarrTV/Sources/AppGroup.swift
+      - TunarrTV/Sources/OnNow.swift
+      - TunarrTV/Sources/Theme.swift
+    entitlements:
+      path: TunarrTV/TunarrTVWidget.entitlements
+      properties:
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)com.dbdm.tunarrtv.shared
+    info:
+      path: TunarrTV/Info-Widget.plist
+      properties:
+        CFBundleDisplayName: Basic Cable
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        AppIdentifierPrefix: $(AppIdentifierPrefix)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+          NSExceptionDomains:
+            ts.net:
+              NSExceptionAllowsInsecureHTTPLoads: true
+              NSIncludesSubdomains: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.dbdm.tunarrtv.widget
+        TARGETED_DEVICE_FAMILY: "1,2"

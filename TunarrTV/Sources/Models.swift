@@ -131,6 +131,9 @@ struct GuideEntry: Identifiable, Hashable {
     /// the current track is the headline, so the ticker promotes it to a
     /// first-class now-playing item instead of the plain fallback line.
     var isMusic: Bool = false
+    /// Tunarr program UUID — resolves artwork through the server
+    /// (`/api/programs/<uuid>/artwork/banner`), which signs the Plex URL.
+    var programId: String? = nil
 
     enum Kind: Hashable {
         case content
@@ -173,6 +176,7 @@ struct RawGuideProgram: Decodable {
 }
 
 struct RawProgram: Decodable {
+    let uuid: String?
     let title: String?
     let type: String?
     let episodeNumber: Int?
@@ -269,7 +273,8 @@ extension GuideEntry {
                 summary: program?.summary,
                 year: program?.year ?? (seasonIsYear ? seasonIndex : nil),
                 episodeLabel: episodeLabel,
-                isMusic: program?.type == "other_video"
+                isMusic: program?.type == "other_video",
+                programId: program?.uuid
             )
         case "flex":
             self.init(

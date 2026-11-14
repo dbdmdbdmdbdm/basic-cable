@@ -3,6 +3,9 @@ import AVFoundation
 import Combine
 import CryptoKit
 import UIKit
+#if os(iOS)
+import WidgetKit
+#endif
 
 @MainActor
 final class AppState: ObservableObject {
@@ -525,12 +528,14 @@ final class AppState: ObservableObject {
         haReportNowPlaying = setting("haReportNowPlaying") == "true"
         windowStart = Self.floorToQuarterHour(Date())
 
-        // Keep the Top Shelf extension's view of the settings current even
-        // for installs that predate the shared keychain config.
-        #if os(tvOS)
+        // Keep the extensions' view of the settings current (Top Shelf on
+        // tvOS, the On Now widget on iOS) even for installs that predate the
+        // shared keychain config.
         SharedConfig.set(serverURLString, forKey: "serverURL")
         SharedConfig.set(favoriteChannelIds.sorted().joined(separator: ","),
                          forKey: "favoriteChannels")
+        #if os(iOS)
+        WidgetCenter.shared.reloadAllTimelines()
         #endif
 
         NotificationCenter.default.addObserver(
@@ -646,11 +651,12 @@ final class AppState: ObservableObject {
 
     private func persist(_ value: String, forKey key: String) {
         UserDefaults.standard.set(value, forKey: key)
-        #if os(tvOS)
         if Self.topShelfSharedKeys.contains(key) {
             SharedConfig.set(value, forKey: key)
+            #if os(iOS)
+            WidgetCenter.shared.reloadAllTimelines()
+            #endif
         }
-        #endif
         if iCloudSyncEnabled {
             NSUbiquitousKeyValueStore.default.set(value, forKey: key)
         }
