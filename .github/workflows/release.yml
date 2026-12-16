@@ -17,14 +17,16 @@ permissions:
 
 jobs:
   build-and-upload:
-    runs-on: macos-15
+    # Xcode 27 SDK is required for iPhone Duo: apps built with the iOS 26
+    # SDK run letterboxed at iPhone size on the Duo's inner display.
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
 
-      - name: Select Xcode 26 (App Store requires the 26 SDKs)
+      - name: Select newest Xcode 27 (iPhone Duo needs the 27 SDK)
         run: |
           ls -d /Applications/Xcode*.app
-          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)"
           xcodebuild -version
 
       - name: Install XcodeGen

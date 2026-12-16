@@ -7,6 +7,7 @@ struct ContentView: View {
     @EnvironmentObject var state: AppState
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var hSize
+    @Environment(\.verticalSizeClass) private var vSize
     private let isPad = UIDevice.current.userInterfaceIdiom == .pad
     #endif
 
@@ -23,7 +24,7 @@ struct ContentView: View {
             // (regular width) keeps the two-pane layout as before; iPhone,
             // iPhone landscape, a folded Duo and iPad slide-over stay stacked.
             GeometryReader { geo in
-                switch Self.layout(for: geo.size, isPad: isPad, hSize: hSize) {
+                switch Self.layout(for: geo.size, isPad: isPad, hSize: hSize, vSize: vSize) {
                 case .wide:
                     padBody
                 case .tall:
@@ -111,12 +112,16 @@ struct ContentView: View {
 
     /// Layout comes from the space on screen, not the device idiom. Big
     /// layouts need room in BOTH directions (a landscape iPhone is ~930pt
-    /// wide but only ~430pt tall, so it stays `.phone`). Among big ones,
+    /// wide but only ~430pt tall and vertically compact, so it stays `.phone`). Among big ones,
     /// only a clearly landscape shape gets the side-by-side `.wide` layout.
     static func layout(for size: CGSize, isPad: Bool,
-                       hSize: UserInterfaceSizeClass?) -> IOSLayout {
+                       hSize: UserInterfaceSizeClass?,
+                       vSize: UserInterfaceSizeClass?) -> IOSLayout {
+        // Unfolded iPhone Duo reports regular/regular at ~669×951pt, so
+        // trust the size classes first and keep the point floor under 669.
         let big = (isPad && hSize == .regular)
-            || (size.width >= 700 && size.height >= 600)
+            || (hSize == .regular && vSize == .regular)
+            || (size.width >= 600 && size.height >= 600)
         guard big else { return .phone }
         return size.width >= size.height * 1.15 ? .wide : .tall
     }
