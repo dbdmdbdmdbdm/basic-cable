@@ -52,12 +52,10 @@ Free and open source (MIT). No accounts, no tracking, no ads.
 Source: https://github.com/dbdmdbdmdbdm/basic-cable"""
 
 WHATS_NEW = """\
-- Last-channel flip: jump back to the channel you were just watching
-- Favorites: star channels; channel up/down surfs favorites only
-- Top Shelf on Apple TV: what's ON NOW from the home screen top row
-- Server tools in the quick panel via Home Assistant helpers
-- Rich now-playing metadata published to the system and HA
-- Quieter tvOS focus navigation"""
+- Foldable iPhone support: the guide adapts live as you fold and unfold
+- Bigger screens in portrait (unfolded iPhone, iPad) get a full-width
+  picture over a larger guide; landscape keeps the side-by-side layout
+- Layout now follows the space on screen, including iPad multitasking"""
 
 REVIEW_NOTES = """\
 Basic Cable plays live TV from a Tunarr server the user runs on their \
