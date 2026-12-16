@@ -23,20 +23,25 @@ struct ContentView: View {
             // live — this GeometryReader re-evaluates on every change. iPad
             // (regular width) keeps the two-pane layout as before; iPhone,
             // iPhone landscape, a folded Duo and iPad slide-over stay stacked.
-            GeometryReader { geo in
-                switch Self.layout(for: geo.size, isPad: isPad, hSize: hSize, vSize: vSize) {
+            GeometryReader { outer in
+                let size = Self.debugLayoutSize ?? outer.size
+                Group {
+                switch Self.layout(for: size, isPad: isPad, hSize: hSize, vSize: vSize) {
                 case .wide:
                     padBody
                 case .tall:
                     // Big but portrait/squarish (iPad portrait, unfolded
                     // Duo): side-by-side would squeeze the preview into a
                     // sliver, so stack it full-width over a bigger guide.
-                    phoneBody(guideScale: Self.guideScale(width: geo.size.width),
-                              maxPreviewHeight: geo.size.height * 0.4,
+                    phoneBody(guideScale: Self.guideScale(width: size.width),
+                              maxPreviewHeight: size.height * 0.4,
                               padding: 22)
                 case .phone:
                     phoneBody()
                 }
+                }
+                .frame(width: size.width, height: size.height)
+                .border(Self.debugLayoutSize == nil ? Color.clear : Color.yellow)
             }
             #endif
         }
@@ -110,6 +115,20 @@ struct ContentView: View {
 
     enum IOSLayout { case phone, tall, wide }
 
+    /// DEBUG-only `--layout-size WxH`: lay the app out in a WxH box so
+    /// screen sizes we have no simulator for (iPhone Duo) can be checked.
+    static let debugLayoutSize: CGSize? = {
+        #if DEBUG
+        let args = CommandLine.arguments
+        guard let i = args.firstIndex(of: "--layout-size"), i + 1 < args.count else { return nil }
+        let parts = args[i + 1].split(separator: "x").compactMap { Double($0) }
+        guard parts.count == 2 else { return nil }
+        return CGSize(width: parts[0], height: parts[1])
+        #else
+        return nil
+        #endif
+    }()
+
     /// Layout comes from the space on screen, not the device idiom. Big
     /// layouts need room in BOTH directions (a landscape iPhone is ~930pt
     /// wide but only ~430pt tall and vertically compact, so it stays `.phone`). Among big ones,
@@ -128,6 +147,34 @@ struct ContentView: View {
 
     static func guideScale(width: CGFloat) -> CGFloat {
         max(0.62, min(0.92, width / 1500))
+    }
+
+    static let widePadding: CGFloat = 22
+    static let wideGap: CGFloat = 20
+    static let statusWidth: CGFloat = 220
+    /// Height the info panel was designed at (the tvOS top row).
+    static let infoDesignHeight: CGFloat = 371
+
+    struct WideMetrics {
+        let topHeight: CGFloat, previewWidth: CGFloat, infoWidth: CGFloat
+        let infoScale: CGFloat, showStatus: Bool
+    }
+
+    /// Sizes for the side-by-side layout. Short landscape screens (an
+    /// unfolded iPhone Duo is ~951×669pt) get a smaller top row, a scaled
+    /// info panel and no status column instead of overflowing.
+    static func wideMetrics(for size: CGSize) -> WideMetrics {
+        let usable = size.width - widePadding * 2
+        let topHeight = (size.height * 0.40).rounded()
+        let previewWidth = min(topHeight * 16 / 9, usable * 0.45).rounded()
+        let previewHeight = previewWidth * 9 / 16
+        var infoWidth = usable - previewWidth - wideGap
+        let showStatus = infoWidth - statusWidth - wideGap >= 340
+        if showStatus { infoWidth -= statusWidth + wideGap }
+        let infoScale = min(1, max(0.5, max(previewHeight, topHeight * 0.85) / infoDesignHeight))
+        return WideMetrics(topHeight: topHeight, previewWidth: previewWidth,
+                           infoWidth: infoWidth, infoScale: infoScale,
+                           showStatus: showStatus)
     }
 
     private func phoneBody(guideScale: CGFloat = 0.55,
@@ -175,10 +222,9 @@ struct ContentView: View {
     /// same shape as the Apple TV guide, driven by touch.
     private var padBody: some View {
         GeometryReader { geo in
-            let topHeight = geo.size.height * 0.42
-            let guideScale = Self.guideScale(width: geo.size.width)
-            VStack(spacing: 18) {
-                HStack(alignment: .top, spacing: 24) {
+            let m = Self.wideMetrics(for: geo.size)
+            VStack(spacing: 14) {
+                HStack(alignment: .top, spacing: Self.wideGap) {
                     ZStack {
                         if state.isSyntheticTuned {
                             SyntheticChannelView(compact: true, scale: 0.85)
@@ -191,24 +237,36 @@ struct ContentView: View {
                             }
                         }
                     }
-                    .aspectRatio(16.0 / 9.0, contentMode: .fit)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    // Explicit 16:9 box: a flexible frame let the info panel
+                    // squeeze this into a tall black column on short screens.
+                    .frame(width: m.previewWidth, height: m.previewWidth * 9 / 16)
                     .background(Color.black)
                     .overlay(Rectangle().stroke(Color(white: 0.25), lineWidth: 1))
                     .onTapGesture {
                         if state.tunedChannel != nil { state.isFullscreen = true }
                     }
 
+                    // InfoPanelView is drawn at Apple TV point sizes; lay it
+                    // out at its design height and scale the whole panel to
+                    // the top row so it never spills into the guide.
                     InfoPanelView()
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    GuideStatusPanel(scale: 0.62)
-                        .frame(width: 220)
+                        .frame(width: m.infoWidth / m.infoScale,
+                               height: m.topHeight / m.infoScale,
+                               alignment: .topLeading)
+                        .scaleEffect(m.infoScale, anchor: .topLeading)
+                        .frame(width: m.infoWidth, height: m.topHeight, alignment: .topLeading)
+                        .clipped()
+                    if m.showStatus {
+                        GuideStatusPanel(scale: 0.62)
+                            .frame(width: Self.statusWidth, height: m.topHeight, alignment: .top)
+                            .clipped()
+                    }
                 }
-                .frame(height: topHeight)
+                .frame(height: m.topHeight, alignment: .top)
 
-                GuideView(scale: guideScale)
+                GuideView(scale: Self.guideScale(width: geo.size.width))
             }
-            .padding(.horizontal, 22)
+            .padding(.horizontal, Self.widePadding)
             .padding(.top, 10)
         }
         .fullScreenCover(isPresented: $state.isFullscreen) {
