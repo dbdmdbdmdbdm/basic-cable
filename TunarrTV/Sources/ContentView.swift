@@ -16,12 +16,26 @@ struct ContentView: View {
             #if os(tvOS)
             tvBody
             #else
-            // iPad (regular width) gets the two-pane layout; iPhone and iPad
-            // slide-over (compact) keep the stacked phone layout.
-            if isPad, hSize == .regular {
-                padBody
-            } else {
-                phoneBody
+            // Pick the layout from the space we actually have, not the device
+            // idiom: an unfolded iPhone Duo reports `.phone` but its inner
+            // screen is iPad-sized, and folding/unfolding resizes the scene
+            // live — this GeometryReader re-evaluates on every change. iPad
+            // (regular width) keeps the two-pane layout as before; iPhone,
+            // iPhone landscape, a folded Duo and iPad slide-over stay stacked.
+            GeometryReader { geo in
+                switch Self.layout(for: geo.size, isPad: isPad, hSize: hSize) {
+                case .wide:
+                    padBody
+                case .tall:
+                    // Big but portrait/squarish (iPad portrait, unfolded
+                    // Duo): side-by-side would squeeze the preview into a
+                    // sliver, so stack it full-width over a bigger guide.
+                    phoneBody(guideScale: Self.guideScale(width: geo.size.width),
+                              maxPreviewHeight: geo.size.height * 0.4,
+                              padding: 22)
+                case .phone:
+                    phoneBody()
+                }
             }
             #endif
         }
@@ -93,7 +107,27 @@ struct ContentView: View {
 
     // MARK: - iOS
 
-    private var phoneBody: some View {
+    enum IOSLayout { case phone, tall, wide }
+
+    /// Layout comes from the space on screen, not the device idiom. Big
+    /// layouts need room in BOTH directions (a landscape iPhone is ~930pt
+    /// wide but only ~430pt tall, so it stays `.phone`). Among big ones,
+    /// only a clearly landscape shape gets the side-by-side `.wide` layout.
+    static func layout(for size: CGSize, isPad: Bool,
+                       hSize: UserInterfaceSizeClass?) -> IOSLayout {
+        let big = (isPad && hSize == .regular)
+            || (size.width >= 700 && size.height >= 600)
+        guard big else { return .phone }
+        return size.width >= size.height * 1.15 ? .wide : .tall
+    }
+
+    static func guideScale(width: CGFloat) -> CGFloat {
+        max(0.62, min(0.92, width / 1500))
+    }
+
+    private func phoneBody(guideScale: CGFloat = 0.55,
+                           maxPreviewHeight: CGFloat = .infinity,
+                           padding: CGFloat = 10) -> some View {
         VStack(spacing: 10) {
             ZStack {
                 if state.isSyntheticTuned {
@@ -108,7 +142,7 @@ struct ContentView: View {
                 }
             }
             .aspectRatio(16.0 / 9.0, contentMode: .fit)
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, maxHeight: maxPreviewHeight)
             .background(Color.black)
             .overlay(
                 Rectangle()
@@ -119,9 +153,9 @@ struct ContentView: View {
             }
 
             CompactInfoBar()
-            GuideView(scale: 0.55)
+            GuideView(scale: guideScale)
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, padding)
         .padding(.top, 4)
         .fullScreenCover(isPresented: $state.isFullscreen) {
             FullscreenPlayerIOS()
@@ -137,7 +171,7 @@ struct ContentView: View {
     private var padBody: some View {
         GeometryReader { geo in
             let topHeight = geo.size.height * 0.42
-            let guideScale = max(0.62, min(0.92, geo.size.width / 1500))
+            let guideScale = Self.guideScale(width: geo.size.width)
             VStack(spacing: 18) {
                 HStack(alignment: .top, spacing: 24) {
                     ZStack {
