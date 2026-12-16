@@ -25,19 +25,34 @@ struct ContentView: View {
             // iPhone landscape, a folded Duo and iPad slide-over stay stacked.
             GeometryReader { outer in
                 let size = Self.debugLayoutSize ?? outer.size
+                let layout = Self.layout(for: size, isPad: isPad, hSize: hSize, vSize: vSize)
+                // iPhone Duo reserves a side column for its vertical status
+                // bar, but only the top of it holds anything. Let the guide
+                // (well below the clock) run into that strip. Skipped for
+                // .phone in landscape: an iPhone on its side uses that inset
+                // for the Dynamic Island. (Upright iPhones have no side
+                // inset, so portrait .phone only bleeds on the folded Duo.)
+                let phoneLandscape = layout == .phone && size.width > size.height
+                let bleed = (phoneLandscape || Self.debugLayoutSize != nil)
+                    ? EdgeInsets()
+                    : EdgeInsets(top: 0, leading: outer.safeAreaInsets.leading,
+                                 bottom: 0, trailing: outer.safeAreaInsets.trailing)
                 Group {
-                switch Self.layout(for: size, isPad: isPad, hSize: hSize, vSize: vSize) {
+                switch layout {
                 case .wide:
-                    padBody
+                    padBody(guideBleed: bleed)
                 case .tall:
-                    // Big but portrait/squarish (iPad portrait, unfolded
-                    // Duo): side-by-side would squeeze the preview into a
-                    // sliver, so stack it full-width over a bigger guide.
+                    // Big but portrait/squarish (iPad portrait, Duo): side-by-
+                    // side would squeeze the preview into a sliver, so stack
+                    // it full-width over a bigger guide.
+                    let pad: CGFloat = 22
                     phoneBody(guideScale: Self.guideScale(width: size.width),
-                              maxPreviewHeight: size.height * 0.4,
-                              padding: 22)
+                              previewWidth: min(size.width - pad * 2,
+                                                size.height * 0.4 * 16 / 9),
+                              padding: pad,
+                              guideBleed: bleed)
                 case .phone:
-                    phoneBody()
+                    phoneBody(guideBleed: bleed)
                 }
                 }
                 .frame(width: size.width, height: size.height)
@@ -178,8 +193,9 @@ struct ContentView: View {
     }
 
     private func phoneBody(guideScale: CGFloat = 0.55,
-                           maxPreviewHeight: CGFloat = .infinity,
-                           padding: CGFloat = 10) -> some View {
+                           previewWidth: CGFloat? = nil,
+                           padding: CGFloat = 10,
+                           guideBleed: EdgeInsets = EdgeInsets()) -> some View {
         VStack(spacing: 10) {
             ZStack {
                 if state.isSyntheticTuned {
@@ -194,7 +210,9 @@ struct ContentView: View {
                 }
             }
             .aspectRatio(16.0 / 9.0, contentMode: .fit)
-            .frame(maxWidth: .infinity, maxHeight: maxPreviewHeight)
+            // An explicit width keeps the box hugging the 16:9 picture; a
+            // capped flexible frame left black bars above and below it.
+            .frame(width: previewWidth, height: previewWidth.map { $0 * 9 / 16 })
             .background(Color.black)
             .overlay(
                 Rectangle()
@@ -203,9 +221,12 @@ struct ContentView: View {
             .onTapGesture {
                 if state.tunedChannel != nil { state.isFullscreen = true }
             }
+            .frame(maxWidth: .infinity)
 
             CompactInfoBar()
             GuideView(scale: guideScale)
+                .padding(.leading, -guideBleed.leading)
+                .padding(.trailing, -guideBleed.trailing)
         }
         .padding(.horizontal, padding)
         .padding(.top, 4)
@@ -220,7 +241,7 @@ struct ContentView: View {
     /// Two-pane layout for the roomier iPad screen: a large video preview and
     /// the program info side by side up top, the full EPG grid below — the
     /// same shape as the Apple TV guide, driven by touch.
-    private var padBody: some View {
+    private func padBody(guideBleed: EdgeInsets) -> some View {
         GeometryReader { geo in
             let m = Self.wideMetrics(for: geo.size)
             VStack(spacing: 14) {
@@ -265,6 +286,8 @@ struct ContentView: View {
                 .frame(height: m.topHeight, alignment: .top)
 
                 GuideView(scale: Self.guideScale(width: geo.size.width))
+                    .padding(.leading, -guideBleed.leading)
+                    .padding(.trailing, -guideBleed.trailing)
             }
             .padding(.horizontal, Self.widePadding)
             .padding(.top, 10)
